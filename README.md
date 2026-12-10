@@ -9,3 +9,10 @@ The app downloads the pack for the area the angler looks at and keeps it on the 
 | `depth-gebco2026-v1` | Coastal depth bands, depth lines and a depth grid, 5° tiles | GEBCO Compilation Group (2026) GEBCO_2026 Grid (doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa), clipped to the OpenStreetMap coastline (© OpenStreetMap contributors, ODbL). |
 
 A guide only, not for navigation.
+
+## Rebuilding
+
+The packs are built here by GitHub Actions (`.github/workflows`). To rebuild, run the workflow from
+the Actions tab, or change the matching trigger file: `.github/rebuild-tides`, `.github/rebuild-depth`
+or `.github/rebuild-depth-index`. The tide build needs the organisation or repository secrets
+`AVISO_USER` and `AVISO_PASS` (an AVISO+ account licensed for FES2022).

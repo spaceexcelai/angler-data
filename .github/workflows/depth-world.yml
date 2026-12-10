@@ -1,0 +1,107 @@
+name: GEBCO world coastal depth packs
+
+# Cuts the GEBCO_2026 grid (public domain) into 5 x 5 degree depth packs for every coast with a
+# shelf, clipped to today's OSM coastline (ODbL), and publishes them to the GitHub release
+# "depth-gebco2026-v1". The app downloads the pack for where the angler looks at the map.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/rebuild-depth]
+
+concurrency:
+  group: depth-world
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  PARTS: 6
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin
+      - run: pip install numpy scipy rasterio pyogrio shapely matplotlib affine
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h .
+      - name: GEBCO_2026 grid
+        run: |
+          set -e
+          for u in \
+            https://data.source.coop/giswqs/gebco-bathymetry/gebco_2026_geotiff/gebco_2026.tif \
+            https://data.source.coop/giswqs/gebco-bathymetry/gebco_2026/gebco_2026.tif; do
+            if curl -fsIL "$u" -o /dev/null; then
+              echo "COG: $u"
+              curl -fL --retry 5 --retry-delay 30 -o gebco.tif "$u" && echo "SRC=gebco.tif" >> $GITHUB_ENV && break
+            fi
+          done
+          if [ ! -s gebco.tif ]; then
+            echo "COG not found; BODC GeoTIFF tiles"
+            curl -fL --retry 5 --retry-delay 60 -o g.zip https://www.bodc.ac.uk/data/open_download/gebco/gebco_2026/geotiff/
+            unzip -q g.zip -d g && rm g.zip
+            gdalbuildvrt gebco.vrt g/*.tif
+            echo "SRC=gebco.vrt" >> $GITHUB_ENV
+          fi
+          ls -la gebco.* ; df -h .
+      - name: OSM land polygons
+        run: |
+          set -e
+          for i in 1 2 3; do
+            curl -fsSL --retry 3 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip && break
+            sleep 30
+          done
+          unzip -q land.zip && rm land.zip
+          ogrinfo -q land-polygons-split-4326/land_polygons.shp -sql "CREATE SPATIAL INDEX ON land_polygons"
+      - name: Build packs
+        run: python tools/depth/world_tiles.py "$SRC" land-polygons-split-4326/land_polygons.shp tiles ${{ matrix.part }} $PARTS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: depth-${{ matrix.part }}
+          path: tiles
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: depth-*
+          path: tiles
+          merge-multiple: true
+      - name: Index
+        run: |
+          cd tiles
+          ls -- *.bin | sed 's/\.bin$//' | python3 -c "import json,sys;k=sorted(l.strip() for l in sys.stdin if l.strip());json.dump({'tile':5,'tiles':k,'source':'GEBCO_2026 Grid; OSM coastline (ODbL)'},open('index.json','w'));print(len(k),'tiles')"
+          du -sh .
+      - name: Release
+        run: |
+          gh release view depth-gebco2026-v1 >/dev/null 2>&1 || gh release create depth-gebco2026-v1 --target main \
+            --title "World depth packs (GEBCO_2026)" \
+            --notes "Coastal depth packs, 5x5 degree tiles, from the GEBCO_2026 Grid (GEBCO Compilation Group 2026, doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa), clipped to the OpenStreetMap coastline (© OpenStreetMap contributors, ODbL). A guide only, not for navigation."
+          cd tiles
+          for f in *; do
+            for wait in 30 60 120 300 600; do
+              gh release upload depth-gebco2026-v1 "./$f" --clobber && break
+              echo "upload $f failed, waiting ${wait}s"; sleep "$wait"
+            done
+            sleep 2
+          done

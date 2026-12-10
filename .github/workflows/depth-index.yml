@@ -1,0 +1,25 @@
+name: Depth packs index
+
+# Rewrites index.json in the "depth-gebco2026-v1" release from the packs that are there.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/rebuild-depth-index]
+
+permissions:
+  contents: write
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Index
+        run: |
+          gh api --paginate "repos/${{ github.repository }}/releases/tags/depth-gebco2026-v1" -q '.assets[].name' > names.txt || true
+          RID=$(gh api "repos/${{ github.repository }}/releases/tags/depth-gebco2026-v1" -q .id)
+          gh api --paginate "repos/${{ github.repository }}/releases/$RID/assets?per_page=100" -q '.[].name' > names.txt
+          python3 -c "import json;k=sorted(l.strip()[:-4] for l in open('names.txt') if l.strip().endswith('.bin'));json.dump({'tile':5,'tiles':k,'source':'GEBCO_2026 Grid; OSM coastline (ODbL)'},open('index.json','w'));print(len(k),'tiles')"
+          gh release upload depth-gebco2026-v1 ./index.json --clobber -R ${{ github.repository }}
