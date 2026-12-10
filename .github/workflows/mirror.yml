@@ -1,0 +1,49 @@
+name: Copy data packs from the app repository
+
+# One-time move: copies the tide and depth packs from the app's old repository releases into
+# releases of this public data repository, which the app downloads from.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/mirror.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      max-parallel: 1
+      matrix:
+        tag: [tides-fes2022-v1, depth-gebco2026-v1]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SRC: omairsalii/specter-angler-bh
+    steps:
+      - name: Copy ${{ matrix.tag }}
+        run: |
+          set -u
+          T=${{ matrix.tag }}
+          notes=$(gh api "repos/$SRC/releases/tags/$T" -q .body)
+          title=$(gh api "repos/$SRC/releases/tags/$T" -q .name)
+          gh release view "$T" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$T" -R "$GITHUB_REPOSITORY" --title "$title" --notes "$notes"
+          RID=$(gh api "repos/$SRC/releases/tags/$T" -q .id)
+          gh api --paginate "repos/$SRC/releases/$RID/assets?per_page=100" -q '.[].name' | sort > src.txt
+          DID=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$T" -q .id)
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$DID/assets?per_page=100" -q '.[].name' | sort > have.txt
+          comm -23 src.txt have.txt > todo.txt
+          echo "$(wc -l < src.txt) in source, $(wc -l < todo.txt) to copy"
+          mkdir -p f
+          while read -r name; do
+            curl -fsSL --retry 5 -o "f/$name" "https://github.com/$SRC/releases/download/$T/$name" || { echo "download failed: $name"; continue; }
+            for wait in 30 60 120 300 600; do
+              gh release upload "$T" "./f/$name" -R "$GITHUB_REPOSITORY" --clobber && break
+              echo "upload $name failed, waiting ${wait}s"; sleep "$wait"
+            done
+            rm -f "f/$name"
+            sleep 1
+          done < todo.txt
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$DID/assets?per_page=100" -q '.[].name' | wc -l

@@ -1,2 +1,11 @@
 # angler-data
-Open data packs for the fishing app: coastal tides (ES2022) and depth (GEBCO_2026)
+
+Open data packs used by the fishing app of SPACE EXCEL FOR AI W.L.L. (Bahrain).
+The app downloads the pack for the area the angler looks at and keeps it on the phone.
+
+| Release | What | Source and licence |
+|---|---|---|
+| `tides-fes2022-v1` | Coastal tide constants, 10° tiles | FES2022 tide model by LEGOS, NOVELTIS and CLS, funded by CNES, distributed by AVISO+ (aviso.altimetry.fr). Subset: coastal cells only, quantised. |
+| `depth-gebco2026-v1` | Coastal depth bands, depth lines and a depth grid, 5° tiles | GEBCO Compilation Group (2026) GEBCO_2026 Grid (doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa), clipped to the OpenStreetMap coastline (© OpenStreetMap contributors, ODbL). |
+
+A guide only, not for navigation.
