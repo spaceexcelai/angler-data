@@ -1,0 +1,30 @@
+name: Harbours and marine fuel packs
+
+# Marinas, marine fuel, slipways and named harbours worldwide from OpenStreetMap,
+# in 5 degree tiles, published to the "harbours-osm-v1" release (replaced each run).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/rebuild-harbours]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: python3 tools/harbours/world.py out
+      - name: Publish
+        run: |
+          gh release view harbours-osm-v1 -R ${{ github.repository }} >/dev/null 2>&1 || \
+            gh release create harbours-osm-v1 -R ${{ github.repository }} --target main \
+              --title "Harbours and marine fuel (OpenStreetMap)" \
+              --notes "Marinas, marine fuel, slipways and named harbours. © OpenStreetMap contributors, ODbL."
+          cd out && ls -- *.json.gz index.json | sed "s|^|./|" | xargs -n 100 gh release upload harbours-osm-v1 --clobber -R ${{ github.repository }}

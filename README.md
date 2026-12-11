@@ -7,6 +7,7 @@ The app downloads the pack for the area the angler looks at and keeps it on the 
 |---|---|---|
 | `tides-fes2022-v1` | Coastal tide constants, 10° tiles | FES2022 tide model by LEGOS, NOVELTIS and CLS, funded by CNES, distributed by AVISO+ (aviso.altimetry.fr). Subset: coastal cells only, quantised. |
 | `depth-gebco2026-v1` | Coastal depth bands, depth lines and a depth grid, 5° tiles | GEBCO Compilation Group (2026) GEBCO_2026 Grid (doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa), clipped to the OpenStreetMap coastline (© OpenStreetMap contributors, ODbL). |
+| `harbours-osm-v1` | Marinas, marine fuel, slipways and named harbours, 5° tiles | © OpenStreetMap contributors, ODbL. Built by `tools/harbours/world.py`. |
 
 A guide only, not for navigation.
 
