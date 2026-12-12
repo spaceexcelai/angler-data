@@ -1,0 +1,30 @@
+name: Coastal place names packs
+
+# Coastal place names worldwide (offline map search) from OpenStreetMap,
+# in 5 degree tiles, published to the "places-osm-v1" release (replaced each run).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/rebuild-places]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: python3 tools/places/world.py out
+      - name: Publish
+        run: |
+          gh release view places-osm-v1 -R ${{ github.repository }} >/dev/null 2>&1 || \
+            gh release create places-osm-v1 -R ${{ github.repository }} --target main \
+              --title "Coastal place names (OpenStreetMap)" \
+              --notes "Islands, capes, bays, beaches, reefs and coastal towns for offline search. © OpenStreetMap contributors, ODbL."
+          cd out && ls -- *.json.gz index.json | sed "s|^|./|" | xargs -n 100 gh release upload places-osm-v1 --clobber -R ${{ github.repository }}
