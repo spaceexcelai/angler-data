@@ -1,8 +1,8 @@
 name: Coastal place names packs
 
-# Coastal place names worldwide (offline map search) from OpenStreetMap, in 5 degree tiles,
-# published to the "places-osm-v1" release (replaced each run). Each 20-degree latitude band is
-# fetched by its own job (own runner, own Overpass slot, own time limit), then one job merges.
+# Coastal place names worldwide (offline map search) from GeoNames' static dumps, in 5 degree
+# tiles, published to the "places-osm-v1" release (replaced each run). (The release keeps its
+# first name so the app's links stay the same.)
 on:
   workflow_dispatch:
   push:
@@ -13,45 +13,25 @@ permissions:
   contents: write
 
 jobs:
-  band:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
-    strategy:
-      fail-fast: false
-      max-parallel: 5
-      matrix:
-        south: [-80, -60, -40, -20, 0, 20, 40, 60, 80]
-    steps:
-      - uses: actions/checkout@v4
-      - name: Fetch band
-        run: python3 tools/places/world.py fetch ${{ matrix.south }} raw
-      - uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: band-${{ matrix.south }}
-          path: raw
-          retention-days: 3
-
-  merge:
-    needs: band
-    # The polar bands (-80, 80) hold almost nothing for anglers: publish without them if they fail.
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: bands
-      - name: Merge
+      - name: Download GeoNames
         run: |
-          for s in -60 -40 -20 0 20 40 60; do test -d bands/band-$s || { echo "band $s missing"; exit 1; }; done
-          python3 tools/places/world.py merge out bands/*
+          mkdir -p src
+          curl -fsSL --retry 5 -o src/allCountries.zip https://download.geonames.org/export/dump/allCountries.zip
+          curl -fsSL --retry 5 -o src/alternateNamesV2.zip https://download.geonames.org/export/dump/alternateNamesV2.zip
+          ls -la src
+      - name: Build
+        run: python3 tools/places/geonames.py src out
       - name: Publish
         run: |
           gh release view places-osm-v1 -R ${{ github.repository }} >/dev/null 2>&1 || \
             gh release create places-osm-v1 -R ${{ github.repository }} --target main \
-              --title "Coastal place names (OpenStreetMap)" \
-              --notes "Islands, capes, bays, beaches, reefs and coastal towns for offline search. © OpenStreetMap contributors, ODbL."
+              --title "Coastal place names (GeoNames)" \
+              --notes "Islands, capes, bays, beaches, reefs and coastal towns for offline search. From GeoNames (geonames.org), CC BY 4.0."
           cd out && ls -- *.json.gz index.json | sed "s|^|./|" | xargs -n 100 gh release upload places-osm-v1 --clobber -R ${{ github.repository }}
