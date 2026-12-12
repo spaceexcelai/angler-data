@@ -5,7 +5,7 @@ from GeoNames' static dumps instead: one download, no rate limits. Islands, cape
 reefs and shoals, straits, peninsulas, lighthouses, harbours, cities, and towns and villages near
 the sea. Arabic names come from GeoNames' alternate names.
 
-Writes out/<lat>_<lng>.json.gz (5 degree tiles keyed by the south-west corner) as
+Writes out/<lat>_<lng>.json.gz (10 degree tiles: a release holds 1,000 files at most keyed by the south-west corner) as
 {"rows": [[arabic, other, lat, lng, kind], ...]} and out/index.json. Usage:
     python3 tools/places/geonames.py <dir with allCountries.zip and alternateNamesV2.zip> out
 """
@@ -103,14 +103,14 @@ def main(src, out):
     rows = coastal(rows)
     tiles = {}
     for r in rows:
-        tiles.setdefault(f"{math.floor(r[2] / 5) * 5}_{math.floor(r[3] / 5) * 5}", []).append(r)
+        tiles.setdefault(f"{math.floor(r[2] / 10) * 10}_{math.floor(r[3] / 10) * 10}", []).append(r)
     for key, rs in tiles.items():
         with gzip.open(os.path.join(out, f"{key}.json.gz"), "wt", encoding="utf-8") as f:
             json.dump({"rows": rs}, f, ensure_ascii=False, separators=(",", ":"))
     kinds = {}
     for r in rows:
         kinds[r[4]] = kinds.get(r[4], 0) + 1
-    json.dump({"tile": 5, "tiles": sorted(tiles), "rows": len(rows), "kinds": kinds, "built": time.strftime("%Y-%m-%d"),
+    json.dump({"tile": 10, "tiles": sorted(tiles), "rows": len(rows), "kinds": kinds, "built": time.strftime("%Y-%m-%d"),
                "source": "GeoNames (geonames.org), CC BY 4.0"}, open(os.path.join(out, "index.json"), "w"), ensure_ascii=False)
     print(before, "names,", len(rows), "after the coastal filter, in", len(tiles), "tiles", kinds)
     if len(rows) < 100_000:

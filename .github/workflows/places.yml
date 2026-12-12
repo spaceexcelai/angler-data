@@ -1,6 +1,6 @@
 name: Coastal place names packs
 
-# Coastal place names worldwide (offline map search) from GeoNames' static dumps, in 5 degree
+# Coastal place names worldwide (offline map search) from GeoNames' static dumps, in 10 degree
 # tiles, published to the "places-osm-v1" release (replaced each run). (The release keeps its
 # first name so the app's links stay the same.)
 on:
