@@ -26,6 +26,7 @@ jobs:
       - name: Fetch band
         run: python3 tools/places/world.py fetch ${{ matrix.south }} raw
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: band-${{ matrix.south }}
           path: raw
@@ -33,6 +34,8 @@ jobs:
 
   merge:
     needs: band
+    # The polar bands (-80, 80) hold almost nothing for anglers: publish without them if they fail.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -42,7 +45,9 @@ jobs:
         with:
           path: bands
       - name: Merge
-        run: python3 tools/places/world.py merge out bands/*
+        run: |
+          for s in -60 -40 -20 0 20 40 60; do test -d bands/band-$s || { echo "band $s missing"; exit 1; }; done
+          python3 tools/places/world.py merge out bands/*
       - name: Publish
         run: |
           gh release view places-osm-v1 -R ${{ github.repository }} >/dev/null 2>&1 || \
