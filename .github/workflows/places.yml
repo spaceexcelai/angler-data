@@ -1,7 +1,8 @@
 name: Coastal place names packs
 
-# Coastal place names worldwide (offline map search) from OpenStreetMap,
-# in 5 degree tiles, published to the "places-osm-v1" release (replaced each run).
+# Coastal place names worldwide (offline map search) from OpenStreetMap, in 5 degree tiles,
+# published to the "places-osm-v1" release (replaced each run). Each 20-degree latitude band is
+# fetched by its own job (own runner, own Overpass slot, own time limit), then one job merges.
 on:
   workflow_dispatch:
   push:
@@ -12,15 +13,36 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  band:
     runs-on: ubuntu-latest
     timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        south: [-80, -60, -40, -20, 0, 20, 40, 60, 80]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch band
+        run: python3 tools/places/world.py fetch ${{ matrix.south }} raw
+      - uses: actions/upload-artifact@v4
+        with:
+          name: band-${{ matrix.south }}
+          path: raw
+          retention-days: 3
+
+  merge:
+    needs: band
+    runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Build
-        run: python3 tools/places/world.py out
+      - uses: actions/download-artifact@v4
+        with:
+          path: bands
+      - name: Merge
+        run: python3 tools/places/world.py merge out bands/*
       - name: Publish
         run: |
           gh release view places-osm-v1 -R ${{ github.repository }} >/dev/null 2>&1 || \

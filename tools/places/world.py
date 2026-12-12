@@ -6,7 +6,12 @@ fishing shops, cities, and towns and villages near the sea. Writes out/<lat>_<ln
 and out/index.json. "other" is the English name, else the local name. Marinas, slipways and
 harbours come from the harbours packs, so they are not repeated here.
 """
-import gzip, json, math, os, sys, time, urllib.parse, urllib.request
+import gzip, json, math, os, socket, sys, time, urllib.parse, urllib.request
+
+# GitHub runners have no IPv6 route: overpass-api.de answered "Network is unreachable" until the
+# lookups were limited to IPv4.
+_gai = socket.getaddrinfo
+socket.getaddrinfo = lambda host, port, family=0, *a, **k: _gai(host, port, socket.AF_INET, *a, **k)
 
 HOSTS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
          "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
@@ -82,34 +87,49 @@ def coastal(rows, km=12):
     return out
 
 
-def main(out):
-    os.makedirs(out, exist_ok=True)
-    boxes = [(s, w, min(s + 20, 85), w + 30) for s in range(-80, 85, 20) for w in range(-180, 180, 30)]
-    rows, seen = [], set()
-    for b in boxes:
+def box_rows(els):
+    rows = []
+    for e in els:
+        t = e.get("tags", {})
+        lat = e.get("lat") or e.get("center", {}).get("lat")
+        lon = e.get("lon") or e.get("center", {}).get("lon")
+        k = kind(t)
+        if lat is None or not k:
+            continue
+        nm = t.get("name", "")
+        ar = t.get("name:ar") or (nm if arabic(nm) else "")
+        other = t.get("name:en") or (nm if nm != ar else "")
+        if ar or other:
+            rows.append([ar, other if other != ar else "", round(lat, 5), round(lon, 5), k])
+    return rows
+
+
+def fetch_band(south, raw):
+    """One latitude band (20 degrees), box by box. A box already saved is skipped, so a re-run resumes."""
+    os.makedirs(raw, exist_ok=True)
+    for w in range(-180, 180, 30):
+        b = (south, w, min(south + 20, 85), w + 30)
+        path = os.path.join(raw, f"{b[0]}_{b[1]}.json")
+        if os.path.exists(path):
+            continue
         els = fetch(b)
         if els is None:
             sys.exit(f"overpass failed for {b}")
-        n = 0
-        for e in els:
-            t = e.get("tags", {})
-            lat = e.get("lat") or e.get("center", {}).get("lat")
-            lon = e.get("lon") or e.get("center", {}).get("lon")
-            k = kind(t)
-            if lat is None or not k:
-                continue
-            nm = t.get("name", "")
-            ar = t.get("name:ar") or (nm if arabic(nm) else "")
-            other = t.get("name:en") or (nm if nm != ar else "")
-            if not ar and not other:
-                continue
-            key = (ar, other, k, round(lat, 2), round(lon, 2))
-            if key in seen:
-                continue
-            seen.add(key)
-            rows.append([ar, other if other != ar else "", round(lat, 5), round(lon, 5), k])
-            n += 1
-        print(b, len(els), "->", n, flush=True)
+        rows = box_rows(els)
+        json.dump(rows, open(path, "w"), ensure_ascii=False)
+        print(b, len(els), "->", len(rows), flush=True)
+
+
+def merge(raw_dirs, out):
+    os.makedirs(out, exist_ok=True)
+    rows, seen = [], set()
+    for d in raw_dirs:
+        for f in sorted(os.listdir(d)):
+            for r in json.load(open(os.path.join(d, f))):
+                key = (r[0], r[1], r[4], round(r[2], 2), round(r[3], 2))
+                if key not in seen:
+                    seen.add(key)
+                    rows.append(r)
     before = len(rows)
     rows = coastal(rows)
     tiles = {}
@@ -126,4 +146,9 @@ def main(out):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "out")
+    # world.py fetch <south> <raw dir>   one 20-degree band (run as parallel jobs)
+    # world.py merge <out dir> <raw dir>...
+    if sys.argv[1] == "fetch":
+        fetch_band(int(sys.argv[2]), sys.argv[3])
+    else:
+        merge(sys.argv[3:], sys.argv[2])
