@@ -30,6 +30,8 @@ jobs:
         run: python3 tools/places/geonames.py src out
       - name: Publish
         run: |
+          # Start the release clean, so tiles from an earlier layout do not linger (or fill the 1,000-file limit).
+          gh release delete places-osm-v1 -R ${{ github.repository }} --yes --cleanup-tag || true
           gh release view places-osm-v1 -R ${{ github.repository }} >/dev/null 2>&1 || \
             gh release create places-osm-v1 -R ${{ github.repository }} --target main \
               --title "Coastal place names (GeoNames)" \
