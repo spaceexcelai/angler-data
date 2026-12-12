@@ -1,0 +1,30 @@
+name: Wrecks, obstructions and rocks packs
+
+# Wrecks, obstructions and rocks at sea worldwide from OpenStreetMap / OpenSeaMap,
+# in 5 degree tiles, published to the "hazards-osm-v1" release (replaced each run).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/rebuild-hazards]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: python3 tools/hazards/world.py out
+      - name: Publish
+        run: |
+          gh release view hazards-osm-v1 -R ${{ github.repository }} >/dev/null 2>&1 || \
+            gh release create hazards-osm-v1 -R ${{ github.repository }} --target main \
+              --title "Wrecks, obstructions and rocks (OpenStreetMap)" \
+              --notes "Wrecks, obstructions and rocks at sea. Not for navigation. © OpenStreetMap contributors, ODbL."
+          cd out && ls -- *.json.gz index.json | sed "s|^|./|" | xargs -n 100 gh release upload hazards-osm-v1 --clobber -R ${{ github.repository }}
