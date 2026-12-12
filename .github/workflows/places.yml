@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 300
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 5
       matrix:
         south: [-80, -60, -40, -20, 0, 20, 40, 60, 80]
     steps:

@@ -13,8 +13,9 @@ import gzip, json, math, os, socket, sys, time, urllib.parse, urllib.request
 _gai = socket.getaddrinfo
 socket.getaddrinfo = lambda host, port, family=0, *a, **k: _gai(host, port, socket.AF_INET, *a, **k)
 
-HOSTS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
-         "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
+# kumi.systems only answered with error pages from GitHub runners, so it is left out.
+HOSTS = ["https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+         "https://overpass-api.de/api/interpreter"]
 UA = {"User-Agent": "angler-data-places/1.0 (github.com/spaceexcelai/angler-data)"}
 
 KIND = [
@@ -40,20 +41,32 @@ def query(box):
 out center tags;"""
 
 
-def fetch(box):
-    for i in range(9):
+def fetch(box, rounds=2):
+    """One box; on failure it is split in four (down to 5 degrees), since small queries get through busy servers."""
+    for i in range(rounds * len(HOSTS)):
         url = HOSTS[i % len(HOSTS)]
         try:
             req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": query(box)}).encode(), headers=UA)
-            with urllib.request.urlopen(req, timeout=1000) as r:
+            with urllib.request.urlopen(req, timeout=600) as r:
                 d = json.load(r)
             if d.get("remark", "").lower().startswith("runtime error"):
                 raise RuntimeError(d["remark"][:120])
             return d["elements"]
         except Exception as ex:
             print("  retry", box, url, str(ex)[:120], flush=True)
-            time.sleep(45)
-    return None
+            time.sleep(20)
+    s, w, n, e = box
+    if n - s <= 5:
+        return None
+    ms, mw = (s + n) / 2, (w + e) / 2
+    print("  split", box, flush=True)
+    out = []
+    for q in ((s, w, ms, mw), (s, mw, ms, e), (ms, w, n, mw), (ms, mw, n, e)):
+        part = fetch(q, rounds=2)
+        if part is None:
+            return None
+        out += part
+    return out
 
 
 def kind(t):
