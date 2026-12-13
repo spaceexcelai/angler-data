@@ -37,3 +37,12 @@ jobs:
               --title "Coastal place names (GeoNames)" \
               --notes "Islands, capes, bays, beaches, reefs and coastal towns for offline search. From GeoNames (geonames.org), CC BY 4.0."
           cd out && ls -- *.json.gz index.json | sed "s|^|./|" | xargs -n 100 gh release upload places-osm-v1 --clobber -R ${{ github.repository }}
+      - name: Name index
+        run: |
+          # Word-prefix buckets of the same names, so search finds a place the map has not visited.
+          python3 tools/places/name_index.py out idx
+          gh release delete names-idx-v1 -R ${{ github.repository }} --yes --cleanup-tag || true
+          gh release create names-idx-v1 -R ${{ github.repository }} --target main \
+            --title "Coastal place names: search index (GeoNames)" \
+            --notes "The coastal names bucketed by the first letters of each word, for offline search. From GeoNames (geonames.org), CC BY 4.0."
+          cd idx && ls -- *.json.gz index.json | sed "s|^|./|" | xargs -n 100 gh release upload names-idx-v1 --clobber -R ${{ github.repository }}
