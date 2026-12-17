@@ -1,0 +1,25 @@
+name: fish photos
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/rebuild-fish", "tools/fish/**"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pillow
+      - name: Build
+        run: python3 tools/fish/build.py out
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete fish-photos-v1 -R ${{ github.repository }} --yes --cleanup-tag || true
+          gh release create fish-photos-v1 -R ${{ github.repository }} --target main \
+            --title "Fish photos (iNaturalist, commercial-use licences)" \
+            --notes "Saltwater fishes of each sea with a photo under CC0, CC BY or CC BY-SA, credited to its photographer in index.json. Species and photos from iNaturalist; marine status from WoRMS."
+          cd out && ls -- *.jpg index.json | sed "s|^|./|" | xargs -n 100 gh release upload fish-photos-v1 --clobber -R ${{ github.repository }}
