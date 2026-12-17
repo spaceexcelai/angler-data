@@ -14,7 +14,7 @@ WORMS = "https://www.marinespecies.org/rest"
 UA = {"User-Agent": "angler-data fish guide builder (info@spaceexcelai.com)"}
 OK = {"cc0", "cc-by", "cc-by-sa"}
 FISH = "47178,47273"  # ray-finned fishes, sharks and rays
-PER_SEA = 130
+PER_SEA = 160
 CAP = 960  # a release holds 1,000 files
 
 # Boxes (south, west, north, east) for each sea; a sea may need more than one.
@@ -71,7 +71,7 @@ def marine(names):
             data = [[] for _ in part]
         for n, recs in zip(part, data or [[] for _ in part]):
             recs = recs or []
-            res[n] = any((r.get("isMarine") or r.get("isBrackish")) for r in recs)
+            res[n] = any(r.get("isMarine") for r in recs)  # brackish-only (mosquitofish, tilapia) left out
         time.sleep(0.5)
     return res
 
@@ -89,6 +89,14 @@ def pick_photo(taxon_id, default):
         p = tp.get("photo", {})
         if p.get("license_code") in OK:
             return p
+    # Most iNaturalist photos are CC BY-NC; look through the best-voted observations for one that is not.
+    q = dict(taxon_id=taxon_id, quality_grade="research", photo_license="cc0,cc-by,cc-by-sa", order_by="votes", per_page=10)
+    for o in jget(f"{INAT}/observations?" + urllib.parse.urlencode(q))["results"]:
+        for p in o.get("photos", []):
+            if p.get("license_code") in OK:
+                p = dict(p)
+                p["medium_url"] = p.get("url", "").replace("/square.", "/medium.")
+                return p
     return None
 
 
