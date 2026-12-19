@@ -1,0 +1,24 @@
+name: hero photos
+on:
+  workflow_dispatch:
+  push:
+    paths: ["tools/hero/**"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y imagemagick >/dev/null
+      - run: tools/hero/fetch.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete hero-photos-v1 -R ${{ github.repository }} --yes --cleanup-tag || true
+          gh release create hero-photos-v1 -R ${{ github.repository }} --target main \
+            --title "Home screen photos (Unsplash License)" \
+            --notes "Fishing and sea photos for the home screen, from Unsplash under the Unsplash License."
+          cd out && ls -- *.jpg | sed "s|^|./|" | xargs gh release upload hero-photos-v1 --clobber -R ${{ github.repository }}
